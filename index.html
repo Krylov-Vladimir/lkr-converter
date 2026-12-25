@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Конвертер рупий</title>
+<title>Конвертер валют: LKR, USD, KZT</title>
 <style>
-/* Layout: one narrow column, input on top, two big results, rates below. */
+/* Layout: one narrow column, currency switch and input on top, two big results, rates below. */
 :root{
   --bg:#eef3f4; --surface:#ffffff; --ink:#10242a; --muted:#5b7078; --line:#d3dfe2;
   --accent:#0e6e73; --accent-soft:#e0f0f1; --own:#a4470a; --own-bg:#fff1e0;
@@ -37,6 +37,13 @@ input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .field{display:flex;align-items:baseline;gap:10px;border-bottom:2px solid var(--accent);padding-bottom:4px}
 #amount{flex:1;min-width:0;border:0;padding:0;font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;background:transparent}
 .unit{font-size:15px;font-weight:600;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.seg{border:0;margin:0 0 14px;padding:3px;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:var(--accent-soft);border-radius:12px}
+.seg label{margin:0;position:relative;font-size:15px;font-weight:600;color:var(--accent);letter-spacing:.04em}
+.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg span{display:block;min-height:44px;line-height:44px;text-align:center;border-radius:9px}
+.seg input:checked+span{background:var(--accent);color:var(--surface)}
+.seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 .results{display:grid;gap:10px}
 .res{background:var(--accent-soft);border-radius:14px;padding:12px 16px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .cur{font-size:15px;font-weight:600;color:var(--accent);letter-spacing:.04em}
@@ -59,21 +66,27 @@ h2{font-size:15px;margin:0 0 10px}
 <body>
 <main>
   <header>
-    <h1>Конвертер рупий</h1>
-    <p class="sub">LKR → доллары и тенге</p>
+    <h1>Конвертер валют</h1>
+    <p class="sub">Рупии, доллары и тенге в любом направлении</p>
   </header>
 
   <section class="card">
-    <label for="amount">Сумма в рупиях</label>
+    <fieldset class="seg">
+      <legend class="sr">Валюта, в которой вы вводите сумму</legend>
+      <label><input type="radio" name="from" value="LKR" checked><span>LKR</span></label>
+      <label><input type="radio" name="from" value="USD"><span>USD</span></label>
+      <label><input type="radio" name="from" value="KZT"><span>KZT</span></label>
+    </fieldset>
+    <label for="amount">Сумма</label>
     <div class="field">
       <input id="amount" inputmode="decimal" autocomplete="off" value="10000" aria-describedby="mode">
-      <span class="unit">LKR</span>
+      <span class="unit" id="unit">LKR</span>
     </div>
   </section>
 
   <section class="results" aria-live="polite">
-    <div class="res"><span class="cur">USD</span><output id="usd" for="amount">30,01</output></div>
-    <div class="res"><span class="cur">KZT</span><output id="kzt" for="amount">14 115,19</output></div>
+    <div class="res"><span class="cur" id="cur1">USD</span><output id="out1" for="amount">…</output></div>
+    <div class="res"><span class="cur" id="cur2">KZT</span><output id="out2" for="amount">…</output></div>
   </section>
   <p class="mode" id="mode">Расчёт по официальному курсу</p>
 
@@ -100,6 +113,8 @@ h2{font-size:15px;margin:0 0 10px}
 const OFFICIAL={lkr:333.395,kzt:464.08,lkrDate:"22.12.2026",kztDate:"23.12.2026"};
 
 const $=id=>document.getElementById(id);
+const CODES=["LKR","USD","KZT"];
+let from="LKR";
 const nf=(n,d)=>n.toLocaleString("ru-RU",{minimumFractionDigits:d,maximumFractionDigits:d});
 const rf=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:3});
 function parse(s){
@@ -113,13 +128,14 @@ function update(){
   const rL=useL?ownL:OFFICIAL.lkr, rK=useK?ownK:OFFICIAL.kzt;
   $("row-lkr").classList.toggle("is-own",useL);
   $("row-kzt").classList.toggle("is-own",useK);
-  if(amt>=0){
-    $("usd").textContent=nf(amt/rL,2);
-    $("kzt").textContent=nf(amt/rL*rK,2);
-  }else{
-    $("usd").textContent="—";
-    $("kzt").textContent="—";
-  }
+  // Every amount goes through USD: LKR and KZT are quoted per 1 USD.
+  const per={LKR:rL,USD:1,KZT:rK};
+  const usd=amt/per[from];
+  $("unit").textContent=from;
+  CODES.filter(c=>c!==from).forEach((c,i)=>{
+    $("cur"+(i+1)).textContent=c;
+    $("out"+(i+1)).textContent=amt>=0?nf(usd*per[c],2):"—";
+  });
   const mode=$("mode");
   mode.classList.toggle("is-own",useL||useK);
   mode.textContent=useL&&useK?"Расчёт по своим курсам"
@@ -132,6 +148,7 @@ $("off-lkr").textContent=rf(OFFICIAL.lkr);
 $("off-kzt").textContent=rf(OFFICIAL.kzt);
 $("note").textContent="Официальные курсы: ЦБ Шри-Ланки на "+OFFICIAL.lkrDate+" (среднее между покупкой и продажей), Нацбанк Казахстана на "+OFFICIAL.kztDate+".";
 for(const id of ["amount","own-lkr","own-kzt"])$(id).addEventListener("input",update);
+for(const r of document.querySelectorAll('input[name="from"]'))r.addEventListener("change",e=>{from=e.target.value;update()});
 $("amount").addEventListener("focus",e=>{try{e.target.select()}catch(_){}});
 update();
 </script>
